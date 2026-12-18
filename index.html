@@ -462,12 +462,13 @@
     } catch (e) { return { lento: corte.signal.aborted }; }
     finally { clearTimeout(reloj); }
   }
+  // "CLP" evita que la planilla lea $16.990 como 16,99 dólares
   // Principal: planilla + correo en la cuenta de Google de Novafit
   async function porNovafit(p) {
     if (!CFG.urlPedidos) return false;
     const j = await postear(CFG.urlPedidos, "text/plain;charset=utf-8", {
       id: p.id, nombre: p.nombre, whatsapp: fonoBonito(p.fono), email: p.email, detalle: lineas(p.items),
-      unidades: p.items.reduce((s, i) => s + i.cant, 0), total: clp(p.total), comentario: p.comentario }, 30000);
+      unidades: p.items.reduce((s, i) => s + i.cant, 0), total: clp(p.total) + " CLP", comentario: p.comentario }, 30000);
     return j.ok === true;
   }
   // Respaldo: FormSubmit. A veces demora; cortar antes mostraba un error falso
