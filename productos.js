@@ -16,7 +16,7 @@ window.NOVAFIT_CONFIG = {
   correoPedidos: "novafitpm@gmail.com",
   // WhatsApp de Novafit (solo números, con código de país, ej: 56912345678)
   // El cliente envía su pedido a este número y le queda la copia en su WhatsApp.
-  whatsappNovafit: "",
+  whatsappNovafit: "56985462848",
 };
 
 window.NOVAFIT_PRODUCTOS = [
