@@ -6,7 +6,7 @@
 | `productos.js` | Productos, precios, colores, códigos y el WhatsApp de Novafit (`whatsappNovafit`) |
 | `stock.js` | Tallas con stock real. **Lo genera solo** `actualizar_stock.py`, no editar |
 | `actualizar_stock.py` | Consulta andeslandoutdoor.cl por código y regenera `stock.js` |
-| `.github/workflows/stock.yml` | Corre la actualización a las 8:00 y 20:00 (hora de Chile) en GitHub |
+| `.github/workflows/stock.yml` | Corre la actualización a las 7:47 y 19:47 (hora de Chile) en GitHub |
 
 ## Actualizar el stock a mano
 ```
@@ -21,4 +21,4 @@ python3 actualizar_stock.py
 1. Crear un repositorio en GitHub y subir esta carpeta completa.
 2. Settings → Pages → "Deploy from a branch" → `main` / root.
 3. Settings → Actions → General → Workflow permissions → "Read and write".
-4. Listo: cada día a las 8:00 y 20:00 GitHub consulta Andesland, actualiza `stock.js` y la página se republica sola. En la pestaña Actions puedes correrlo a mano con "Run workflow".
+4. Listo: cada día a las 7:47 y 19:47 GitHub consulta Andesland, actualiza `stock.js` y la página se republica sola. En la pestaña Actions puedes correrlo a mano con "Run workflow".

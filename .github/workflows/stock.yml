@@ -1,9 +1,9 @@
-# Actualiza las tallas desde andeslandoutdoor.cl a las 8:00 y 20:00 (hora de Chile)
+# Actualiza las tallas desde andeslandoutdoor.cl a las 7:47 y 19:47 (hora de Chile; fuera de la hora en punto para evitar atrasos de GitHub)
 name: Actualizar stock
 on:
   schedule:
-    - cron: "0 11,23 * * *"   # 8:00 y 20:00 con horario de verano (UTC-3)
-    - cron: "0 12,0 * * *"    # 8:00 y 20:00 con horario de invierno (UTC-4)
+    - cron: "47 10,22 * * *"   # 7:47 y 19:47 con horario de verano (UTC-3)
+    - cron: "47 11,23 * * *"    # 7:47 y 19:47 con horario de invierno (UTC-4)
   workflow_dispatch: {}       # botón "Run workflow" para actualizar a mano
 permissions:
   contents: write
@@ -16,7 +16,7 @@ jobs:
         run: |
           off=$(TZ=America/Santiago date +%z)
           s="${{ github.event.schedule }}"
-          if [ -z "$s" ] || { [ "$s" = "0 11,23 * * *" ] && [ "$off" = "-0300" ]; } || { [ "$s" = "0 12,0 * * *" ] && [ "$off" = "-0400" ]; }; then
+          if [ -z "$s" ] || { [ "$s" = "47 10,22 * * *" ] && [ "$off" = "-0300" ]; } || { [ "$s" = "47 11,23 * * *" ] && [ "$off" = "-0400" ]; }; then
             echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "No corresponde con el horario de Chile de hoy ($off)"; fi
       - uses: actions/checkout@v4
         if: steps.hora.outputs.ok == '1'
