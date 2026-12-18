@@ -258,7 +258,8 @@
   // limpia ítems cuyo producto/talla ya no exista
   carrito = carrito.filter(i => {
     const p = PRODUCTOS.find(x => x.id === i.id); if (!p) return false;
-    const v = p.variantes.find(x => x.color === i.color); return v && v.disponibles.includes(i.talla);
+    const v = p.variantes.find(x => x.color === i.color); if (!v || !v.disponibles.includes(i.talla)) return false;
+    i.codigo = v.buscar || v.codigo; return true; // código del proveedor, para pedir sin confusiones
   });
   const guardar = () => { localStorage.setItem("novafit-carrito", JSON.stringify(carrito)); pintarContador(); };
   const totalCarrito = () => carrito.reduce((s, i) => s + i.precio * i.cant, 0);
@@ -344,7 +345,7 @@
     const key = [p.id, v.color, talla, espalda].join("|");
     const ex = carrito.find(i => i.key === key);
     if (ex) ex.cant += cant;
-    else carrito.push({ key, id: p.id, nombre: p.nombre, color: v.color, talla, espalda, codigo: v.codigo, foto: v.foto, precio: p.precio, cant });
+    else carrito.push({ key, id: p.id, nombre: p.nombre, color: v.color, talla, espalda, codigo: v.buscar || v.codigo, foto: v.foto, precio: p.precio, cant });
     guardar(); cerrarTodo(); toast(`Agregado: ${p.nombre} · ${v.color} · ${talla}`);
   });
 
@@ -457,14 +458,20 @@
       cuerpo._autoresponse = `¡Hola ${pedido.nombre}! Recibimos tu pedido ${pedido.id} por ${clp(pedido.total)}.\n\n${lineas(items)}\n\nEl equipo de Novafit se pondrá en contacto contigo por WhatsApp para concretar el pago de tu compra.`;
     }
 
+    // Hasta 3 intentos: una conexión inestable no debe dejar el pedido sin correo
     let correoOk = false;
-    try {
-      const r = await fetch(`https://formsubmit.co/ajax/${CFG.correoPedidos}`, {
-        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(cuerpo),
-      });
-      const j = await r.json().catch(() => ({}));
-      correoOk = r.ok && String(j.success) !== "false";
-    } catch (e) { correoOk = false; }
+    for (let intento = 1; intento <= 3 && !correoOk; intento++) {
+      if (intento > 1) { btn.textContent = `Reintentando (${intento} de 3)…`; await new Promise(r => setTimeout(r, 1500 * (intento - 1))); }
+      const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 12000);
+      try {
+        const r = await fetch(`https://formsubmit.co/ajax/${CFG.correoPedidos}`, {
+          method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(cuerpo), signal: corte.signal,
+        });
+        const j = await r.json().catch(() => ({}));
+        correoOk = r.ok && String(j.success) === "true";
+      } catch (e) { correoOk = false; }
+      clearTimeout(reloj);
+    }
 
     pedido.correoOk = correoOk;
     ultimoPedido = pedido;
@@ -476,9 +483,11 @@
   function mensajeWhatsApp(p) {
     return `*PEDIDO NOVAFIT ${p.id}*\n` +
       `Cliente: ${p.nombre}\nWhatsApp: ${fonoBonito(p.fono)}\n\n` +
-      p.items.map(i => `• ${i.cant}× ${i.nombre}\n   Color: ${i.color} · Talla: ${i.talla}${i.espalda ? ` · Espalda: ${i.espalda}` : ""}\n   ${clp(i.precio * i.cant)}`).join("\n") +
+      p.items.map(i => `• ${i.cant}× ${i.nombre}\n   Color: ${i.color} · Talla: ${i.talla}${i.espalda ? ` · Espalda: ${i.espalda}` : ""}\n   Cód: ${i.codigo}\n   ${clp(i.precio * i.cant)}`).join("\n") +
       `\n\n*TOTAL: ${clp(p.total)}*` + (p.comentario ? `\nComentarios: ${p.comentario}` : "") +
-      `\n\n✅ Pedido recibido. El equipo de Novafit se pondrá en contacto contigo por este medio para concretar el pago de tu compra.`;
+      (p.email ? `\nCorreo: ${p.email}` : "") +
+      (p.correoOk ? `\n\n✅ Pedido recibido.` : `\n\n⚠️ Este pedido no llegó por correo: queda registrado solo en este mensaje.`) +
+      ` El equipo de Novafit se pondrá en contacto contigo por este medio para concretar el pago de tu compra.`;
   }
   function linkWhatsApp(p) {
     const destino = (CFG.whatsappNovafit || "").replace(/\D/g, "") || p.fono; // sin número de Novafit -> se lo envía a sí mismo
@@ -497,10 +506,10 @@
         <div class="aviso">El equipo de Novafit se pondrá en contacto contigo por WhatsApp al <b>${fonoBonito(p.fono)}</b> para concretar el pago de tu compra.</div>
         <div class="ayuda">${p.correoOk
           ? "Toca el botón para guardar la copia de tu pedido en tu WhatsApp."
-          : "Revisa tu conexión e inténtalo de nuevo, o envíanos el pedido directo por WhatsApp con el botón."}</div>
+          : "Envíanos el pedido por WhatsApp con el botón para que no se pierda, o vuelve a intentarlo."}</div>
       </div>`;
     $("#dBase").innerHTML = `
-      <a class="btn wa" href="${linkWhatsApp(p)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Recibir copia en WhatsApp</a>
+      <a class="btn wa" href="${linkWhatsApp(p)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">${p.correoOk ? "Recibir copia en WhatsApp" : "Enviar pedido por WhatsApp"}</a>
       ${p.correoOk ? `<button class="btn claro" id="seguir">Seguir mirando</button>` : `<button class="btn claro" id="reintentar">Volver a intentar</button>`}`;
     const s = $("#seguir"); if (s) s.onclick = () => { vista = "carrito"; cerrarTodo(); };
     const r = $("#reintentar"); if (r) r.onclick = () => { vista = "datos"; pintarDrawer(); };
