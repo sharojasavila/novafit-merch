@@ -234,7 +234,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="productos.js"></script>
+<script src="productos.js?v=3"></script>
 <script src="stock.js" onerror="window.NOVAFIT_STOCK=null"></script>
 <script>
 (() => {
@@ -439,46 +439,93 @@
     const pedido = { id: idPedido(), nombre: datos.nombre, fono, email: datos.email, comentario: (datos.comentario || "").trim(), items, total: totalCarrito() };
     const btn = $("#enviar"); btn.disabled = true; btn.textContent = "Enviando…";
 
+    // Queda guardado en el teléfono antes de enviar: si se corta, se reenvía solo con el MISMO número
+    ultimoPedido = pedido; guardarPendiente(pedido);
+    await entregar(pedido, t => { btn.textContent = t; });
+    carrito = []; guardar();
+    vista = "ok"; pintarDrawer();
+    if (!pedido.correoOk) programarReenvio();
+  }
+
+  const PEND = "novafit-pendiente";
+  const leerPendientes = () => { try { return JSON.parse(localStorage.getItem(PEND) || "[]"); } catch (e) { return []; } };
+  const escribirPendientes = l => { try { localStorage.setItem(PEND, JSON.stringify(l)); } catch (e) {} };
+  const guardarPendiente = p => escribirPendientes([...leerPendientes().filter(x => x.id !== p.id), p]);
+  const quitarPendiente = p => escribirPendientes(leerPendientes().filter(x => x.id !== p.id));
+  const esperar = ms => new Promise(r => setTimeout(r, ms));
+
+  async function postear(url, tipo, cuerpo, ms) {
+    const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), ms);
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": tipo, Accept: "application/json" }, body: JSON.stringify(cuerpo), signal: corte.signal });
+      return r.ok ? await r.json() : {};
+    } catch (e) { return { lento: corte.signal.aborted }; }
+    finally { clearTimeout(reloj); }
+  }
+  // Principal: planilla + correo en la cuenta de Google de Novafit
+  async function porNovafit(p) {
+    if (!CFG.urlPedidos) return false;
+    const j = await postear(CFG.urlPedidos, "text/plain;charset=utf-8", {
+      id: p.id, nombre: p.nombre, whatsapp: fonoBonito(p.fono), email: p.email, detalle: lineas(p.items),
+      unidades: p.items.reduce((s, i) => s + i.cant, 0), total: clp(p.total), comentario: p.comentario }, 30000);
+    return j.ok === true;
+  }
+  // Respaldo: FormSubmit. A veces demora; cortar antes mostraba un error falso
+  async function porFormSubmit(p) {
     const cuerpo = {
-      _subject: `Nuevo pedido Novafit ${pedido.id} · ${pedido.nombre} · ${clp(pedido.total)}`,
+      _subject: `Nuevo pedido Novafit ${p.id} · ${p.nombre} · ${clp(p.total)}`,
       _template: "table",
       _captcha: "false",
-      "Pedido": pedido.id,
-      "Cliente": pedido.nombre,
-      "WhatsApp cliente": fonoBonito(fono),
-      "Link WhatsApp": `https://wa.me/${fono}`,
-      "Correo cliente": pedido.email || "(no indicó)",
-      "Detalle": lineas(items),
-      "Unidades": items.reduce((s, i) => s + i.cant, 0),
-      "TOTAL": clp(pedido.total),
-      "Comentarios": pedido.comentario || "-",
+      "Pedido": p.id,
+      "Cliente": p.nombre,
+      "WhatsApp cliente": fonoBonito(p.fono),
+      "Link WhatsApp": `https://wa.me/${p.fono}`,
+      "Correo cliente": p.email || "(no indicó)",
+      "Detalle": lineas(p.items),
+      "Unidades": p.items.reduce((s, i) => s + i.cant, 0),
+      "TOTAL": clp(p.total),
+      "Comentarios": p.comentario || "-",
     };
-    if (pedido.email) {
-      cuerpo.email = pedido.email; // FormSubmit lo usa como responder-a y para la copia automática
-      cuerpo._autoresponse = `¡Hola ${pedido.nombre}! Recibimos tu pedido ${pedido.id} por ${clp(pedido.total)}.\n\n${lineas(items)}\n\nEl equipo de Novafit se pondrá en contacto contigo por WhatsApp para concretar el pago de tu compra.`;
+    if (p.email) {
+      cuerpo.email = p.email; // responder-a y copia automática al cliente
+      cuerpo._autoresponse = `¡Hola ${p.nombre}! Recibimos tu pedido ${p.id} por ${clp(p.total)}.\n\n${lineas(p.items)}\n\nEl equipo de Novafit se pondrá en contacto contigo por WhatsApp para concretar el pago de tu compra.`;
     }
-
-    // Hasta 3 intentos: una conexión inestable no debe dejar el pedido sin correo
-    let correoOk = false;
-    for (let intento = 1; intento <= 3 && !correoOk; intento++) {
-      if (intento > 1) { btn.textContent = `Reintentando (${intento} de 3)…`; await new Promise(r => setTimeout(r, 1500 * (intento - 1))); }
-      const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 12000);
-      try {
-        const r = await fetch(`https://formsubmit.co/ajax/${CFG.correoPedidos}`, {
-          method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(cuerpo), signal: corte.signal,
-        });
-        const j = await r.json().catch(() => ({}));
-        correoOk = r.ok && String(j.success) === "true";
-      } catch (e) { correoOk = false; }
-      clearTimeout(reloj);
+    for (let n = 1; n <= 3; n++) {
+      if (n > 1) await esperar(2000 * (n - 1));
+      const j = await postear(`https://formsubmit.co/ajax/${CFG.correoPedidos}`, "application/json", cuerpo, 45000);
+      if (String(j.success) === "true") return true;
+      if (j.lento) return false; // puede haber llegado igual: no insistir de inmediato
     }
-
-    pedido.correoOk = correoOk;
-    ultimoPedido = pedido;
-    localStorage.setItem("novafit-ultimo-pedido", JSON.stringify(pedido));
-    if (correoOk) { carrito = []; guardar(); }
-    vista = "ok"; pintarDrawer();
+    return false;
   }
+  const enCurso = {};
+  function entregar(p, avisar = () => {}) {
+    if (enCurso[p.id]) return enCurso[p.id]; // nunca dos envíos a la vez del mismo pedido
+    return enCurso[p.id] = (async () => {
+      const reloj = setTimeout(() => avisar("Seguimos enviando, no cierres…"), 8000);
+      try {
+        p.correoOk = await porNovafit(p) || await porFormSubmit(p);
+        if (p.correoOk) quitarPendiente(p);
+        return p.correoOk;
+      } finally { clearTimeout(reloj); delete enCurso[p.id]; }
+    })();
+  }
+  async function reenviarPendientes() {
+    for (const guardado of leerPendientes()) {
+      const p = ultimoPedido && ultimoPedido.id === guardado.id ? ultimoPedido : guardado;
+      if (await entregar(p)) {
+        toast(`Pedido ${p.id} recibido por Novafit`);
+        if (vista === "ok" && ultimoPedido && ultimoPedido.id === p.id) pintarDrawer();
+      }
+    }
+  }
+  let esperas = [20000, 60000, 180000], relojReenvio;
+  function programarReenvio() {
+    clearTimeout(relojReenvio);
+    if (!leerPendientes().length || !esperas.length) return;
+    relojReenvio = setTimeout(async () => { await reenviarPendientes(); programarReenvio(); }, esperas.shift());
+  }
+  window.addEventListener("online", reenviarPendientes);
 
   function mensajeWhatsApp(p) {
     return `*PEDIDO NOVAFIT ${p.id}*\n` +
@@ -486,7 +533,7 @@
       p.items.map(i => `• ${i.cant}× ${i.nombre}\n   Color: ${i.color} · Talla: ${i.talla}${i.espalda ? ` · Espalda: ${i.espalda}` : ""}\n   Cód: ${i.codigo}\n   ${clp(i.precio * i.cant)}`).join("\n") +
       `\n\n*TOTAL: ${clp(p.total)}*` + (p.comentario ? `\nComentarios: ${p.comentario}` : "") +
       (p.email ? `\nCorreo: ${p.email}` : "") +
-      (p.correoOk ? `\n\n✅ Pedido recibido.` : `\n\n⚠️ Este pedido no llegó por correo: queda registrado solo en este mensaje.`) +
+      (p.correoOk ? `\n\n✅ Pedido recibido.` : `\n\n⚠️ Correo aún sin confirmar.`) +
       ` El equipo de Novafit se pondrá en contacto contigo por este medio para concretar el pago de tu compra.`;
   }
   function linkWhatsApp(p) {
@@ -496,23 +543,26 @@
 
   function pintarOk() {
     const p = ultimoPedido;
-    $("#dTitulo").textContent = p.correoOk ? "¡Listo!" : "Un paso más";
+    $("#dTitulo").textContent = p.correoOk ? "¡Listo!" : "Enviando tu pedido";
     $("#dScroll").innerHTML = `
       <div class="ok">
         <div class="check">${p.correoOk ? "✓" : "!"}</div>
-        <h3>${p.correoOk ? "Pedido recibido" : "No pudimos enviar el correo"}</h3>
+        <h3>${p.correoOk ? "Pedido recibido" : "Aún estamos enviando tu pedido"}</h3>
         <div>Pedido <span class="num-pedido">${p.id}</span> · <b>${clp(p.total)}</b></div>
         <div class="resumen-mini">${p.items.map(i => `<div>${i.cant}× ${esc(i.nombre)} · ${esc(i.color)} · ${esc(i.talla)}${i.espalda ? ` · «${esc(i.espalda)}»` : ""}</div>`).join("")}</div>
         <div class="aviso">El equipo de Novafit se pondrá en contacto contigo por WhatsApp al <b>${fonoBonito(p.fono)}</b> para concretar el pago de tu compra.</div>
         <div class="ayuda">${p.correoOk
           ? "Toca el botón para guardar la copia de tu pedido en tu WhatsApp."
-          : "Envíanos el pedido por WhatsApp con el botón para que no se pierda, o vuelve a intentarlo."}</div>
+          : "La conexión está lenta. Tu pedido quedó guardado en este teléfono y lo seguimos enviando solo; deja esta página abierta un momento. Si prefieres asegurarte, mándalo también por WhatsApp."}</div>
       </div>`;
-    $("#dBase").innerHTML = `
-      <a class="btn wa" href="${linkWhatsApp(p)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">${p.correoOk ? "Recibir copia en WhatsApp" : "Enviar pedido por WhatsApp"}</a>
-      ${p.correoOk ? `<button class="btn claro" id="seguir">Seguir mirando</button>` : `<button class="btn claro" id="reintentar">Volver a intentar</button>`}`;
+    const wa = `<a class="btn wa" href="${linkWhatsApp(p)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">${p.correoOk ? "Recibir copia en WhatsApp" : "Enviar también por WhatsApp"}</a>`;
+    $("#dBase").innerHTML = p.correoOk ? wa + `<button class="btn claro" id="seguir">Seguir mirando</button>` : `<button class="btn" id="reintentar">Reintentar ahora</button>` + wa;
     const s = $("#seguir"); if (s) s.onclick = () => { vista = "carrito"; cerrarTodo(); };
-    const r = $("#reintentar"); if (r) r.onclick = () => { vista = "datos"; pintarDrawer(); };
+    const r = $("#reintentar"); if (r) r.onclick = async () => {
+      r.disabled = true; r.textContent = "Enviando…";
+      await entregar(p);
+      if (vista === "ok" && ultimoPedido === p) pintarDrawer();
+    };
   }
 
   /* ---------- Abrir / cerrar ---------- */
@@ -522,7 +572,14 @@
     document.body.style.overflow = "";
     if (vista === "ok") vista = "carrito";
   }
-  $("#abrirCarrito").onclick = () => { if (vista !== "ok") vista = "carrito"; pintarDrawer(); abrir("#drawer"); };
+  $("#abrirCarrito").onclick = () => { 
+    const pend = leerPendientes();
+    if (!carrito.length && pend.length) { // pedido sin confirmar: mostrarlo en vez de un carrito vacío
+      if (!ultimoPedido || ultimoPedido.id !== pend.at(-1).id) ultimoPedido = pend.at(-1);
+      vista = "ok";
+    } else if (vista !== "ok") vista = "carrito";
+    pintarDrawer(); abrir("#drawer");
+  };
   $("#overlay").onclick = cerrarTodo;
   document.addEventListener("click", e => { if (e.target.closest("[data-cerrar]")) cerrarTodo(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarTodo(); });
@@ -531,6 +588,7 @@
 
   if (STOCK) $("#stockFecha").textContent = `Stock actualizado: ${STOCK.actualizado}`;
   pintarGrid(); pintarContador();
+  if (leerPendientes().length) reenviarPendientes().then(programarReenvio);
 })();
 </script>
 </body>

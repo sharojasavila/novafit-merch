@@ -14,6 +14,9 @@
 window.NOVAFIT_CONFIG = {
   // Correo donde llegan los pedidos
   correoPedidos: "novafitpm@gmail.com",
+  // Receptor propio de pedidos (Google Apps Script de Novafit): guarda en planilla y envía el correo.
+  // Vacío = se usa solo FormSubmit.
+  urlPedidos: "",
   // WhatsApp de Novafit (solo números, con código de país, ej: 56912345678)
   // El cliente envía su pedido a este número y le queda la copia en su WhatsApp.
   whatsappNovafit: "56985462848",
