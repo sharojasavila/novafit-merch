@@ -234,7 +234,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="productos.js?v=3"></script>
+<script src="productos.js?v=4"></script>
 <script src="stock.js" onerror="window.NOVAFIT_STOCK=null"></script>
 <script>
 (() => {
@@ -572,7 +572,7 @@
     document.body.style.overflow = "";
     if (vista === "ok") vista = "carrito";
   }
-  $("#abrirCarrito").onclick = () => { 
+  $("#abrirCarrito").onclick = () => {
     const pend = leerPendientes();
     if (!carrito.length && pend.length) { // pedido sin confirmar: mostrarlo en vez de un carrito vacío
       if (!ultimoPedido || ultimoPedido.id !== pend.at(-1).id) ultimoPedido = pend.at(-1);
