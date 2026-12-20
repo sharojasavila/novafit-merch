@@ -1,6 +1,6 @@
 /* Generado por actualizar_stock.py — no editar a mano */
 window.NOVAFIT_STOCK = {
- "actualizado": "2026-12-19 12:37",
+ "actualizado": "2026-12-19 22:28",
  "fuente": "https://andeslandoutdoor.cl",
  "stock": {
   "PLNCANG1030UNG": {
