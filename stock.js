@@ -1,6 +1,6 @@
 /* Generado por actualizar_stock.py — no editar a mano */
 window.NOVAFIT_STOCK = {
- "actualizado": "2026-12-22 23:58",
+ "actualizado": "2026-12-23 14:37",
  "fuente": "https://andeslandoutdoor.cl",
  "stock": {
   "PLNCANG1030UNG": {
@@ -107,7 +107,8 @@ window.NOVAFIT_STOCK = {
    ],
    "disponibles": [
     "XS",
-    "S"
+    "S",
+    "L"
    ]
   },
   "POLALGMC50102UBL": {
